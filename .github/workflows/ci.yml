@@ -45,6 +45,9 @@ jobs:
       # ASan is incompatible with musl's statically linked libc (the
       # cargo-fuzz default target); build the fuzz binaries dynamically.
       RUSTFLAGS: "-C target-feature=-crt-static"
+      # Link with the musl gcc wrapper (symlinked in the install step),
+      # not the host glibc cc.
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: x86_64-linux-musl-gcc
     steps:
       - uses: actions/checkout@v4
 
