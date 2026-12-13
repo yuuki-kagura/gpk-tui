@@ -701,7 +701,7 @@ fn tui_e2e_ai_fix_flow_copies_prompt_and_continues() {
             std::env::var("PATH").unwrap_or_default()
         );
         let clip_file = repo.join("clipboard.txt");
-        let env_owned = vec![
+        let env_owned = [
             ("PATH".to_string(), path_env),
             (
                 "GPK_TUI_TEST_CLIPBOARD".to_string(),
