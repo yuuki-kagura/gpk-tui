@@ -41,43 +41,27 @@ jobs:
     name: Fuzz (bounded, nightly)
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
-      # ASan is incompatible with musl's statically linked libc (the
-      # cargo-fuzz default target); build the fuzz binaries dynamically.
-      RUSTFLAGS: "-C target-feature=-crt-static"
-      # Link with the musl gcc wrapper (symlinked in the install step),
-      # not the host glibc cc.
-      CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: x86_64-linux-musl-gcc
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Rust (nightly, musl target for cargo-fuzz)
+      - name: Install Rust (nightly)
         uses: dtolnay/rust-toolchain@nightly
-        with:
-          targets: x86_64-unknown-linux-musl
 
       - name: Install cargo-fuzz
         uses: taiki-e/install-action@v2
         with:
           tool: cargo-fuzz
 
-      - name: Install musl C compiler (for aws-lc-sys in fuzz builds)
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq musl-tools g++
-          sudo ln -sf "$(command -v musl-gcc)" /usr/local/bin/x86_64-linux-musl-gcc
-          sudo ln -sf "$(command -v musl-gcc)" /usr/local/bin/x86_64-linux-musl-cc
-          sudo ln -sf "$(command -v g++)" /usr/local/bin/x86_64-linux-musl-g++
-          sudo ln -sf "$(command -v g++)" /usr/local/bin/x86_64-linux-musl-c++
-
+      # Fuzz against the gnu target with the host gcc/g++: ASan cannot
+      # link against musl's static libc (cargo-fuzz's default target).
       - name: Fuzz branch_name (60s)
-        run: cargo fuzz run branch_name -- -max_total_time=60 -rss_limit_mb=2048
+        run: cargo fuzz run branch_name --target x86_64-unknown-linux-gnu -- -max_total_time=60 -rss_limit_mb=2048
 
       - name: Fuzz graph_rows (60s)
-        run: cargo fuzz run graph_rows -- -max_total_time=60 -rss_limit_mb=2048
+        run: cargo fuzz run graph_rows --target x86_64-unknown-linux-gnu -- -max_total_time=60 -rss_limit_mb=2048
 
       - name: Fuzz text_style (60s)
-        run: cargo fuzz run text_style -- -max_total_time=60 -rss_limit_mb=2048
+        run: cargo fuzz run text_style --target x86_64-unknown-linux-gnu -- -max_total_time=60 -rss_limit_mb=2048
 
       - name: Upload fuzz artifacts
         if: failure()
