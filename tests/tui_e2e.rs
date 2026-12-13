@@ -680,6 +680,41 @@ fn tui_e2e_manual_shell_fix_and_resume() {
 #[test]
 fn tui_e2e_ai_fix_flow_copies_prompt_and_continues() {
     let (repo, remote, merge2) = build_conflict_repo();
+    // On Unix CI runners there is no display/clipboard tool (xclip/xsel
+    // need $DISPLAY), so stub the clipboard commands with scripts that
+    // capture stdin to a file; the app picks them up via PATH.
+    #[cfg(unix)]
+    let mut app = {
+        use std::os::unix::fs::PermissionsExt;
+        let bin_dir = repo.join("fake-bin");
+        fs::create_dir_all(&bin_dir).expect("create fake-bin dir");
+        for tool in ["xclip", "xsel", "wl-copy"] {
+            let script = bin_dir.join(tool);
+            fs::write(&script, "#!/bin/sh\ncat > \"$GPK_TUI_TEST_CLIPBOARD\"\n")
+                .expect("write clipboard stub");
+            fs::set_permissions(&script, fs::Permissions::from_mode(0o755))
+                .expect("chmod clipboard stub");
+        }
+        let path_env = format!(
+            "{}:{}",
+            bin_dir.display(),
+            std::env::var("PATH").unwrap_or_default()
+        );
+        let clip_file = repo.join("clipboard.txt");
+        let env_owned = vec![
+            ("PATH".to_string(), path_env),
+            (
+                "GPK_TUI_TEST_CLIPBOARD".to_string(),
+                clip_file.display().to_string(),
+            ),
+        ];
+        let env_refs: Vec<(&str, &str)> = env_owned
+            .iter()
+            .map(|(k, v)| (k.as_str(), v.as_str()))
+            .collect();
+        spawn_app(&repo, &env_refs)
+    };
+    #[cfg(not(unix))]
     let mut app = spawn_app(&repo, &[]);
     stage_merge_item(&mut app, &merge2, "feature/e2e-ai");
     execute_to_conflict_dialog(&mut app);
@@ -719,6 +754,16 @@ fn tui_e2e_ai_fix_flow_copies_prompt_and_continues() {
                 "clipboard prompt missing subject:\n{clip}"
             );
         }
+    }
+
+    #[cfg(unix)]
+    {
+        let clip =
+            fs::read_to_string(repo.join("clipboard.txt")).expect("read stub clipboard file");
+        assert!(
+            clip.contains("shared.txt"),
+            "clipboard prompt missing file:\n{clip}"
+        );
     }
 
     // Simulate applying the AI-suggested fix from outside the app.
