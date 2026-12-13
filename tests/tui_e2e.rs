@@ -688,7 +688,7 @@ fn tui_e2e_ai_fix_flow_copies_prompt_and_continues() {
         use std::os::unix::fs::PermissionsExt;
         let bin_dir = repo.join("fake-bin");
         fs::create_dir_all(&bin_dir).expect("create fake-bin dir");
-        for tool in ["xclip", "xsel", "wl-copy"] {
+        for tool in ["xclip", "xsel", "wl-copy", "pbcopy"] {
             let script = bin_dir.join(tool);
             fs::write(&script, "#!/bin/sh\ncat > \"$GPK_TUI_TEST_CLIPBOARD\"\n")
                 .expect("write clipboard stub");
