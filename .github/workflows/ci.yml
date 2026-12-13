@@ -58,6 +58,13 @@ jobs:
         with:
           tool: cargo-fuzz
 
+      - name: Install musl C compiler (for aws-lc-sys in fuzz builds)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq musl-tools
+          sudo ln -sf "$(command -v musl-gcc)" /usr/local/bin/x86_64-linux-musl-gcc
+          sudo ln -sf "$(command -v musl-gcc)" /usr/local/bin/x86_64-linux-musl-cc
+
       - name: Fuzz branch_name (60s)
         run: cargo fuzz run branch_name -- -max_total_time=60 -rss_limit_mb=2048
 
