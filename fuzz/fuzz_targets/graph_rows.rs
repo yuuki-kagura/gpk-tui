@@ -1,3 +1,5 @@
+#![no_main]
+
 use gpk_tui::git::{graph_rows, CommitInfo, GraphCommit, GraphLaneCell};
 use libfuzzer_sys::fuzz_target;
 

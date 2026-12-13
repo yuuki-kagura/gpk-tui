@@ -1,3 +1,5 @@
+#![no_main]
+
 use gpk_tui::ui::{styled_template, truncate_width};
 use libfuzzer_sys::fuzz_target;
 use ratatui::style::Style;

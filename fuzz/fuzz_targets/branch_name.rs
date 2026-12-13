@@ -1,3 +1,5 @@
+#![no_main]
+
 use gpk_tui::git::is_valid_branch_name;
 use libfuzzer_sys::fuzz_target;
 
