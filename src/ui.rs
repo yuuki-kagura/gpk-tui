@@ -2350,7 +2350,10 @@ pub fn truncate_width(s: &str, max: usize) -> String {
     let mut out = String::new();
     let mut used = 0;
     for c in s.chars() {
-        let w = UnicodeWidthChar::width(c).unwrap_or(0);
+        // Control chars have no char width (None) but count as 1 cell in
+        // UnicodeWidthStr::width; match that so the result never exceeds
+        // `max` (found by the text_style fuzz target).
+        let w = UnicodeWidthChar::width(c).unwrap_or(1);
         if used + w + 1 > max {
             break;
         }
@@ -2671,6 +2674,9 @@ mod tests {
         assert_eq!(cherry_stacked_branches_height(40), 7);
         assert_eq!(cherry_stacked_branches_height(80), 7);
         assert_eq!(truncate_width("Cherry-pick", 3), "Ch…");
+        // Control chars count as one cell each (regression from the
+        // text_style fuzz target): output must never exceed `max`.
+        assert!(UnicodeWidthStr::width(truncate_width("\u{e}\u{e}", 1).as_str()) <= 1);
     }
 
     fn mouse(kind: MouseEventKind, column: u16, row: u16) -> MouseEvent {
