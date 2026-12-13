@@ -47,10 +47,10 @@ jobs:
       # Pinned nightly: current nightly's sancov pass breaks cargo-fuzz's
       # __sancov_gen_* symbols at link time (undefined symbol with lld),
       # while dependencies need rustc >= 1.88.
-      - name: Install Rust (nightly-2025-05-01)
+      - name: Install Rust (nightly-2026-03-01)
         uses: dtolnay/rust-toolchain@nightly
         with:
-          toolchain: nightly-2025-05-01
+          toolchain: nightly-2026-03-01
 
       - name: Install cargo-fuzz
         uses: taiki-e/install-action@v2
