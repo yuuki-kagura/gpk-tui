@@ -1,0 +1,38 @@
+{
+  "name": "gpk-tui",
+  "version": "0.1.0",
+  "description": "Terminal UI for selective cherry-pick workflows in Git repositories managed with long-lived branches",
+  "license": "GPL-3.0-only",
+  "homepage": "https://github.com/yuuki-kagura/gpk-tui#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yuuki-kagura/gpk-tui.git"
+  },
+  "bin": {
+    "gpk-tui": "bin/gpk-tui.js"
+  },
+  "files": [
+    "bin/",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "@semantic-release/changelog": "^6.0.3",
+    "@semantic-release/commit-analyzer": "^13.0.0",
+    "@semantic-release/exec": "^7.1.0",
+    "@semantic-release/git": "^10.0.1",
+    "@semantic-release/github": "^11.0.3",
+    "@semantic-release/release-notes-generator": "^14.0.3",
+    "husky": "^9.1.7",
+    "semantic-release": "^24.2.0"
+  }
+}

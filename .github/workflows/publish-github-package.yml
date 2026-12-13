@@ -1,0 +1,128 @@
+name: Publish GitHub Package (on GitHub Release)
+
+# The GitHub Release is the single trigger for GitHub Packages. There is
+# NO npmjs.com publishing anywhere in this project — the only two
+# release destinations are the GitHub Release (tab "Releases", assets
+# uploaded by release.yml) and GitHub Packages.
+# When a release is published (by semantic-release in release.yml, or by
+# hand in the GitHub UI), this workflow:
+#   1. waits until the platform archives are attached to the release
+#      (the release.yml build matrix uploads them asynchronously),
+#   2. downloads the archives FROM the GitHub Release,
+#   3. stages the desktop/Android binaries into the package tarball,
+#   4. publishes it to GitHub Packages as `@<owner>/gpk-tui` on
+#      https://npm.pkg.github.com (GITHUB_TOKEN, `packages: write`).
+# Prerelease tags (containing `-`) are skipped. The workflow can also be
+# run manually (`workflow_dispatch` with a tag) to re-publish.
+#
+# Note: releases created by semantic-release only trigger this workflow
+# when `RELEASE_GITHUB_TOKEN` (PAT with Contents read/write) is set —
+# see the header comment in release.yml.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to publish to GitHub Packages (e.g. v1.2.3)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: publish-github-package-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish to GitHub Packages
+    if: ${{ !contains(github.event.release.tag_name || inputs.tag, '-') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      TAG_NAME: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+          fetch-depth: 1
+
+      - name: Install Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Sync package version with the release tag
+        run: |
+          VERSION="${TAG_NAME#v}"
+          node scripts/release-version.mjs "$VERSION"
+
+      - name: Wait for release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          EXPECTED=(
+            "gpk-tui-$TAG_NAME-windows-x64.zip"
+            "gpk-tui-$TAG_NAME-windows-x86.zip"
+            "gpk-tui-$TAG_NAME-windows-arm64.zip"
+            "gpk-tui-$TAG_NAME-macos-x64.tar.gz"
+            "gpk-tui-$TAG_NAME-macos-arm64.tar.gz"
+            "gpk-tui-$TAG_NAME-linux-x64.tar.gz"
+            "gpk-tui-$TAG_NAME-linux-x86.tar.gz"
+            "gpk-tui-$TAG_NAME-linux-arm64.tar.gz"
+            "gpk-tui-$TAG_NAME-linux-arm.tar.gz"
+            "gpk-tui-$TAG_NAME-android-x64.tar.gz"
+            "gpk-tui-$TAG_NAME-android-x86.tar.gz"
+            "gpk-tui-$TAG_NAME-android-arm64.tar.gz"
+            "gpk-tui-$TAG_NAME-android-arm.tar.gz"
+          )
+          for attempt in $(seq 1 90); do
+            names="$(gh release view "$TAG_NAME" --json assets --jq '.assets[].name' 2>/dev/null || true)"
+            missing=0
+            for f in "${EXPECTED[@]}"; do
+              grep -qx "$f" <<< "$names" || missing=$((missing + 1))
+            done
+            if [ "$missing" -eq 0 ]; then
+              echo "All ${#EXPECTED[@]} platform archives are attached to $TAG_NAME."
+              exit 0
+            fi
+            echo "Attempt $attempt: $missing of ${#EXPECTED[@]} archives missing; waiting 60s..."
+            sleep 60
+          done
+          echo "::error::Timed out waiting for the platform archives on release $TAG_NAME. Make sure the Release workflow build matrix finished uploading assets."
+          exit 1
+
+      - name: Download archives from the GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download "$TAG_NAME" \
+            --pattern 'gpk-tui-*.zip' \
+            --pattern 'gpk-tui-*.tar.gz' \
+            --dir artifacts
+          ls -l artifacts
+
+      - name: Stage binaries into bin/platforms
+        run: node scripts/stage-npm-binaries.mjs artifacts
+
+      - name: Publish to GitHub Packages (@owner/gpk-tui)
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          # GitHub Packages requires an owner-scoped name. Rename locally
+          # (runner only, nothing is committed back). `repository` in
+          # package.json links the package to this repo on GitHub Packages.
+          npm pkg set "name=@${OWNER}/gpk-tui"
+          {
+            echo "@${OWNER}:registry=https://npm.pkg.github.com/"
+            echo "//npm.pkg.github.com/:_authToken=\${NODE_AUTH_TOKEN}"
+          } > .npmrc
+          npm publish --registry https://npm.pkg.github.com --access public --ignore-scripts

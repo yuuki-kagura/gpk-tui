@@ -1,0 +1,26 @@
+[workspace]
+exclude = ["fuzz"]
+
+[package]
+name = "gpk-tui"
+version = "0.1.0"
+edition = "2024"
+
+# `staticlib` lets release builds produce an iOS `.a` for embedding in a
+# Swift app (there is no standalone terminal app on iOS); `lib`/`rlib`
+# remain for the binary and fuzz targets.
+[lib]
+crate-type = ["lib", "staticlib"]
+
+[dependencies]
+ratatui = "0.29"
+crossterm = "0.28"
+serde = { version = "1.0", features = ["derive"] }
+toml = "0.8"
+unicode-width = "0.2"
+gix = { version = "0.91", features = ["revision"] }
+serde_json = "1.0"
+ureq = { version = "3", features = ["rustls"] }
+
+[dev-dependencies]
+portable-pty = "0.8"

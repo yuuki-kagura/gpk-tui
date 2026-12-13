@@ -1,0 +1,19 @@
+#!/bin/sh
+set -e
+
+cargo fmt --check
+
+# On the Windows dev machine the default MSVC toolchain cannot link
+# (BusyBox link.exe shadows the MSVC linker, no VS build tools), so prefer
+# the installed GNU toolchain there; elsewhere plain cargo is fine.
+if command -v rustup >/dev/null 2>&1 && rustup toolchain list 2>/dev/null | grep -q 'windows-gnu'; then
+  CARGO="cargo +stable-x86_64-pc-windows-gnu"
+else
+  CARGO="cargo"
+fi
+
+if $CARGO clippy --version >/dev/null 2>&1; then
+  $CARGO clippy --all-targets -- -D warnings
+else
+  echo "warning: clippy not available; skipping (CI will run it)" >&2
+fi

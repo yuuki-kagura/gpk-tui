@@ -1,0 +1,291 @@
+name: Release
+
+# GitHub Release ONLY — there is intentionally no npm publishing in this
+# workflow. semantic-release (Conventional Commits on `main`) decides the
+# version, writes CHANGELOG.md, bumps package.json/Cargo.toml version,
+# creates the GitHub release and tag. The build matrix below then uploads
+# the binary/staticlib assets (`gpk-tui-<tag>-<platform>[.exe]`) to that
+# release.
+#
+# Publishing the GitHub Release is what triggers GitHub Packages: the
+# `release: published` event starts
+# `.github/workflows/publish-github-package.yml`, which waits for these
+# assets, downloads them from the release, and publishes the package
+# tarball (`bin/gpk-tui.js` launcher; no npmjs.com anywhere) to GitHub
+# Packages as `@<owner>/gpk-tui` on npm.pkg.github.com (GITHUB_TOKEN
+# with `packages: write`).
+#
+# For a semantic-release-created release to trigger that workflow, the
+# release must be created with a PAT, not the default GITHUB_TOKEN
+# (GitHub does not start other workflows for GITHUB_TOKEN events). Set
+# the `RELEASE_GITHUB_TOKEN` secret (fine-grained PAT with Contents
+# read/write, or classic PAT with `repo`); without it the workflow falls
+# back to GITHUB_TOKEN and `.github/workflows/publish-github-package.yml`
+# must be run manually. Releases published by hand in the GitHub UI
+# always trigger it.
+#
+# Notes on coverage: Windows/macOS/Linux x86_64+x86+ARM64 (+ARM Linux),
+# Android arm64/arm/x86_64/x86 binaries (Termux/`adb shell`), and iOS
+# static libraries for embedding in a Swift app. A standalone iOS TUI
+# binary cannot exist (no terminal/shell on iOS) and 32-bit iOS targets
+# were removed from current Rust/Xcode, so iOS ships `libgpk_tui.a`.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Semantic release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      released: ${{ steps.release.outputs.released }}
+      version: ${{ steps.release.outputs.version }}
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # PAT (when configured) so the created GitHub Release triggers
+          # the downstream GitHub Packages workflow; see header comment.
+          token: ${{ secrets.RELEASE_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
+          fetch-depth: 0
+
+      - name: Install Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run semantic-release
+        id: release
+        env:
+          GITHUB_TOKEN: ${{ secrets.RELEASE_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
+        run: npx semantic-release
+
+  build:
+    name: Build (${{ matrix.platform }})
+    needs: release
+    if: needs.release.outputs.released == 'true'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Windows (MSVC)
+          - platform: windows-x64
+            target: x86_64-pc-windows-msvc
+            runner: windows-latest
+            kind: binary
+            archive: zip
+          - platform: windows-x86
+            target: i686-pc-windows-msvc
+            runner: windows-latest
+            kind: binary
+            archive: zip
+          - platform: windows-arm64
+            target: aarch64-pc-windows-msvc
+            runner: windows-latest
+            kind: binary
+            archive: zip
+          # macOS
+          - platform: macos-x64
+            target: x86_64-apple-darwin
+            runner: macos-latest
+            kind: binary
+            archive: tar.gz
+          - platform: macos-arm64
+            target: aarch64-apple-darwin
+            runner: macos-latest
+            kind: binary
+            archive: tar.gz
+          # Linux (incl. cross-compiled ARM from the x64 runner)
+          - platform: linux-x64
+            target: x86_64-unknown-linux-gnu
+            runner: ubuntu-latest
+            kind: binary
+            archive: tar.gz
+          - platform: linux-x86
+            target: i686-unknown-linux-gnu
+            runner: ubuntu-latest
+            kind: binary
+            archive: tar.gz
+          - platform: linux-arm64
+            target: aarch64-unknown-linux-gnu
+            runner: ubuntu-latest
+            kind: binary
+            archive: tar.gz
+          - platform: linux-arm
+            target: armv7-unknown-linux-gnueabihf
+            runner: ubuntu-latest
+            kind: binary
+            archive: tar.gz
+          # Android (binaries for Termux / `adb shell`)
+          - platform: android-x64
+            target: x86_64-linux-android
+            runner: ubuntu-latest
+            kind: android
+            archive: tar.gz
+          - platform: android-x86
+            target: i686-linux-android
+            runner: ubuntu-latest
+            kind: android
+            archive: tar.gz
+          - platform: android-arm64
+            target: aarch64-linux-android
+            runner: ubuntu-latest
+            kind: android
+            archive: tar.gz
+          - platform: android-arm
+            target: armv7-linux-androideabi
+            runner: ubuntu-latest
+            kind: android
+            archive: tar.gz
+          # iOS static libraries (64-bit; simulators included)
+          - platform: ios-arm64
+            target: aarch64-apple-ios
+            runner: macos-latest
+            kind: ios
+            archive: tar.gz
+          - platform: ios-arm64-sim
+            target: aarch64-apple-ios-sim
+            runner: macos-latest
+            kind: ios
+            archive: tar.gz
+          - platform: ios-x64-sim
+            target: x86_64-apple-ios
+            runner: macos-latest
+            kind: ios
+            archive: tar.gz
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release.outputs.tag }}
+
+      - name: Install Rust (stable, ${{ matrix.target }})
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Install Android NDK
+        if: matrix.kind == 'android'
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r26b
+          add-to-path: false
+
+      - name: Configure Android linker
+        if: matrix.kind == 'android'
+        shell: bash
+        run: |
+          NDK="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}"
+          if [ -z "$NDK" ] || [ ! -d "$NDK" ]; then
+            NDK="$(ls -d "$ANDROID_HOME"/ndk/* 2>/dev/null | sort -V | tail -n 1)"
+          fi
+          echo "Using NDK at $NDK"
+          case "${{ matrix.target }}" in
+            aarch64-linux-android)     CLANG=aarch64-linux-android24-clang ;;
+            armv7-linux-androideabi)  CLANG=armv7a-linux-androideabi24-clang ;;
+            i686-linux-android)       CLANG=i686-linux-android24-clang ;;
+            x86_64-linux-android)     CLANG=x86_64-linux-android24-clang ;;
+          esac
+          LINKER="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/$CLANG"
+          UPPER="$(echo "${{ matrix.target }}" | tr 'a-z-' 'A-Z_')"
+          echo "CARGO_TARGET_${UPPER}_LINKER=$LINKER" >> "$GITHUB_ENV"
+          echo "CC_${{ matrix.target }}=$LINKER" >> "$GITHUB_ENV"
+
+      - name: Configure Linux cross linker
+        if: >-
+          runner.os == 'Linux' && matrix.kind == 'binary' &&
+          matrix.target != 'x86_64-unknown-linux-gnu'
+        shell: bash
+        run: |
+          case "${{ matrix.target }}" in
+            aarch64-unknown-linux-gnu)  PKG=gcc-aarch64-linux-gnu;    CC=aarch64-linux-gnu-gcc ;;
+            i686-unknown-linux-gnu)     PKG=gcc-i686-linux-gnu;       CC=i686-linux-gnu-gcc ;;
+            armv7-unknown-linux-gnueabihf) PKG=gcc-arm-linux-gnueabihf; CC=arm-linux-gnueabihf-gcc ;;
+          esac
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq "$PKG"
+          UPPER="$(echo "${{ matrix.target }}" | tr 'a-z-' 'A-Z_')"
+          echo "CARGO_TARGET_${UPPER}_LINKER=$CC" >> "$GITHUB_ENV"
+          echo "CC_${{ matrix.target }}=$CC" >> "$GITHUB_ENV"
+
+      - name: Build
+        shell: bash
+        run: |
+          if [ "${{ matrix.kind }}" = "ios" ]; then
+            cargo build --release --locked --target "${{ matrix.target }}" --lib
+          else
+            cargo build --release --locked --target "${{ matrix.target }}" --bin gpk-tui
+          fi
+
+      - name: Package (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          TAG: ${{ needs.release.outputs.tag }}
+          PLATFORM: ${{ matrix.platform }}
+          TARGET: ${{ matrix.target }}
+          KIND: ${{ matrix.kind }}
+          ARCHIVE: ${{ matrix.archive }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist pkg
+          if [ "$KIND" = "ios" ]; then
+            SRC="target/$TARGET/release/libgpk_tui.a"
+            PKG_FILE="libgpk_tui.a"
+            RAW="dist/gpk-tui-$TAG-$PLATFORM.a"
+          else
+            SRC="target/$TARGET/release/gpk-tui"
+            PKG_FILE="gpk-tui"
+            RAW="dist/gpk-tui-$TAG-$PLATFORM"
+          fi
+          cp "$SRC" "$RAW"
+          cp "$SRC" "pkg/$PKG_FILE"
+          if [ "$ARCHIVE" = "zip" ]; then
+            (cd pkg && zip -qr "../dist/gpk-tui-$TAG-$PLATFORM.zip" .)
+          else
+            tar -czf "dist/gpk-tui-$TAG-$PLATFORM.tar.gz" -C pkg .
+          fi
+          ls -l dist
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          TAG: ${{ needs.release.outputs.tag }}
+          PLATFORM: ${{ matrix.platform }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          New-Item -ItemType Directory -Force dist, pkg | Out-Null
+          $src = "target/$TARGET/release/gpk-tui.exe"
+          Copy-Item $src "dist/gpk-tui-$TAG-$PLATFORM.exe"
+          Copy-Item $src "pkg/gpk-tui.exe"
+          Compress-Archive -Path "pkg/gpk-tui.exe" -DestinationPath "dist/gpk-tui-$TAG-$PLATFORM.zip"
+          Get-ChildItem dist
+
+      - name: Upload to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.release.outputs.tag }}
+          files: dist/*
+          fail_on_unmatched_files: true
+

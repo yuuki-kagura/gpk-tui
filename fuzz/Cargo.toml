@@ -1,0 +1,44 @@
+[package]
+name = "gpk-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+gpk-tui = { path = ".." }
+libfuzzer-sys = "0.4"
+ratatui = "0.29"
+unicode-width = "0.2"
+
+[[bin]]
+name = "branch_name"
+path = "fuzz_targets/branch_name.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "graph_rows"
+path = "fuzz_targets/graph_rows.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "text_style"
+path = "fuzz_targets/text_style.rs"
+test = false
+doc = false
+bench = false
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
+lto = true
+codegen-units = 1
+opt-level = 3
