@@ -44,8 +44,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Rust (nightly)
+      # Pinned nightly: current nightly's sancov pass breaks cargo-fuzz's
+      # __sancov_gen_* symbols at link time (undefined symbol with lld).
+      - name: Install Rust (nightly-2025-03-06)
         uses: dtolnay/rust-toolchain@nightly
+        with:
+          toolchain: nightly-2025-03-06
 
       - name: Install cargo-fuzz
         uses: taiki-e/install-action@v2
