@@ -42,6 +42,8 @@ panic = "abort"
 
 [profile.release]
 panic = "abort"
-lto = true
+# No LTO: it strips the __sancov_gen_* guard arrays before the sancov
+# pass runs, causing undefined-symbol link errors with cargo-fuzz.
+lto = false
 codegen-units = 1
 opt-level = 3
