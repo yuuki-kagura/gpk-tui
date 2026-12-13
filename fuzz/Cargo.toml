@@ -19,6 +19,7 @@ path = "fuzz_targets/branch_name.rs"
 test = false
 doc = false
 bench = false
+harness = false
 
 [[bin]]
 name = "graph_rows"
@@ -26,6 +27,7 @@ path = "fuzz_targets/graph_rows.rs"
 test = false
 doc = false
 bench = false
+harness = false
 
 [[bin]]
 name = "text_style"
@@ -33,6 +35,7 @@ path = "fuzz_targets/text_style.rs"
 test = false
 doc = false
 bench = false
+harness = false
 
 [profile.dev]
 panic = "abort"
