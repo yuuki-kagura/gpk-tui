@@ -11,6 +11,7 @@ if (!version || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) {
 }
 
 function edit(file, fn) {
+  if (!fs.existsSync(file)) return; // e.g. no package-lock.json (bun.lock repo)
   const before = fs.readFileSync(file, 'utf8');
   const after = fn(before);
   if (after !== before) fs.writeFileSync(file, after);
@@ -19,7 +20,7 @@ function edit(file, fn) {
 // package.json: top-level "version" only.
 edit('package.json', (text) => text.replace(/("version"\s*:\s*")[^"]+(")/, `$1${version}$2`));
 
-// package-lock.json: root package version (top-level and packages[""]).
+// package-lock.json (when present): root package version.
 edit('package-lock.json', (text) =>
   text.replace(/("name"\s*:\s*"gpk-tui"[\s\S]{0,200}?"version"\s*:\s*")[^"]+(")/, `$1${version}$2`),
 );

@@ -55,7 +55,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
+          # No `cache: npm`: this repo uses bun.lock, not package-lock.json.
 
       - name: Sync package version with the release tag
         run: |

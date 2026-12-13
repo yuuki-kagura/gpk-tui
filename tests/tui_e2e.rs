@@ -13,8 +13,15 @@ use std::time::{Duration, Instant};
 use portable_pty::{CommandBuilder, PtySize, native_pty_system};
 
 fn binary_path() -> PathBuf {
-    // cargo places the integration test binary in target/debug/deps/, and the
-    // application binary next to it in target/debug/.
+    // Cargo sets CARGO_BIN_EXE_<name> for integration tests when the
+    // package has a binary target; prefer it (the deps/ layout assumption
+    // below does not hold on every CI runner).
+    if let Some(path) = option_env!("CARGO_BIN_EXE_gpk-tui") {
+        return PathBuf::from(path);
+    }
+    // Fallback: cargo places the integration test binary in
+    // target/debug/deps/, and the application binary next to it in
+    // target/debug/.
     let exe = std::env::current_exe().expect("current exe");
     let deps = exe.parent().expect("deps dir");
     let debug = deps.parent().expect("debug dir");

@@ -24,7 +24,7 @@
         "assets": [
           "CHANGELOG.md",
           "package.json",
-          "package-lock.json",
+          "bun.lock",
           "Cargo.toml",
           "Cargo.lock"
         ],

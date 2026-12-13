@@ -208,7 +208,7 @@ pub fn install_binary(downloaded: &Path) -> Result<(), String> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&staging, fs::Permissions::from_mode(0o755));
+        let _ = std::fs::set_permissions(&staging, std::fs::Permissions::from_mode(0o755));
     }
     #[cfg(windows)]
     {
