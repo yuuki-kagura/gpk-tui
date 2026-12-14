@@ -1495,7 +1495,7 @@ dependencies = [
 
 [[package]]
 name = "gpk-tui"
-version = "0.1.21"
+version = "0.2.0"
 dependencies = [
  "crossterm",
  "gix",
