@@ -26,10 +26,13 @@ history onto a fresh branch cut from the latest integration branch.
 ## Install
 
 - GitHub Packages (once a release is published):
-  `bun add -g @yuuki-kagura/gpk-tui`
-  — the package bundles the prebuilt binary for your platform and
-  `gpk-tui` runs it. (No npmjs.com release exists; the only package
-  registry used is GitHub Packages.)
+```bash
+bun add -g @yuuki-kagura/gpk-tui
+```
+- Cargo
+```bash
+cargo install --git https://github.com/yuuki-kagura/gpk-tui
+```
 - GitHub Releases: download `gpk-tui-<tag>-<platform>` (raw binary) or the
   matching `.zip`/`.tar.gz` archive for Windows/macOS/Linux (x86_64, x86,
   ARM64/ARM), Android (Termux/`adb shell`), and iOS static libraries.
