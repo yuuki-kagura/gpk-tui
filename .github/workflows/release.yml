@@ -388,5 +388,17 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.release.outputs.tag }}
-        run: gh release edit "$TAG" --draft=false
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          # `gh release edit <tag>` cannot resolve a draft by tag, so look
+          # the release up in the list (drafts included) and PATCH it.
+          id="$(gh api "repos/$REPO/releases" --paginate \
+            --jq ".[] | select(.tag_name == \"$TAG\") | .id" | head -n1)"
+          if [ -z "$id" ]; then
+            echo "::error::No release found for $TAG"
+            exit 1
+          fi
+          gh api -X PATCH "repos/$REPO/releases/$id" -F draft=false \
+            --jq '"Published " + .tag_name + " (" + (.assets | length | tostring) + " assets)"'
 
