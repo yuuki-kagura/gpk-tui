@@ -294,6 +294,14 @@ jobs:
           Compress-Archive -Path "pkg/gpk-tui.exe" -DestinationPath "dist/gpk-tui-$env:TAG-$env:PLATFORM.zip"
           Get-ChildItem dist
 
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: binaries-${{ matrix.platform }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Upload to the draft GitHub Release
         shell: bash
         env:
@@ -333,16 +341,15 @@ jobs:
           VERSION="${TAG_NAME#v}"
           node scripts/release-version.mjs "$VERSION"
 
-      - name: Download archives from the GitHub Release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG_NAME: ${{ needs.release.outputs.tag }}
-        run: |
-          gh release download "$TAG_NAME" \
-            --pattern 'gpk-tui-*.zip' \
-            --pattern 'gpk-tui-*.tar.gz' \
-            --dir artifacts
-          ls -l artifacts
+      # Downloaded from this workflow run's artifacts rather than the
+      # release: the release is still a draft here and `gh release
+      # download` cannot resolve a draft by tag.
+      - name: Download release binaries
+        uses: actions/download-artifact@v4
+        with:
+          pattern: binaries-*
+          path: artifacts
+          merge-multiple: false
 
       - name: Stage binaries into bin/platforms
         run: node scripts/stage-npm-binaries.mjs artifacts
