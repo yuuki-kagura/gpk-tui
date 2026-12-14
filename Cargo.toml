@@ -3,7 +3,7 @@ exclude = ["fuzz"]
 
 [package]
 name = "gpk-tui"
-version = "0.1.17"
+version = "0.1.18"
 edition = "2024"
 
 # `staticlib` lets release builds produce an iOS `.a` for embedding in a
