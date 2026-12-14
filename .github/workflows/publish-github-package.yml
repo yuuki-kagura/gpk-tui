@@ -1,27 +1,18 @@
-name: Publish GitHub Package (on GitHub Release)
+name: Publish GitHub Package (manual re-publish)
 
-# The GitHub Release is the single trigger for GitHub Packages. There is
-# NO npmjs.com publishing anywhere in this project — the only two
-# release destinations are the GitHub Release (tab "Releases", assets
-# uploaded by release.yml) and GitHub Packages.
-# When a release is published (by semantic-release in release.yml, or by
-# hand in the GitHub UI), this workflow:
-#   1. waits until the platform archives are attached to the release
-#      (the release.yml build matrix uploads them asynchronously),
-#   2. downloads the archives FROM the GitHub Release,
-#   3. stages the desktop/Android binaries into the package tarball,
-#   4. publishes it to GitHub Packages as `@<owner>/gpk-tui` on
-#      https://npm.pkg.github.com (GITHUB_TOKEN, `packages: write`).
-# Prerelease tags (containing `-`) are skipped. The workflow can also be
-# run manually (`workflow_dispatch` with a tag) to re-publish.
-#
-# Note: releases created by semantic-release only trigger this workflow
-# when `RELEASE_GITHUB_TOKEN` (PAT with Contents read/write) is set —
-# see the header comment in release.yml.
+# Manual re-publish path ONLY. Automatic publishing to GitHub Packages
+# happens in the `publish-github-package` job inside release.yml (same
+# workflow run as the GitHub Release + build matrix, so no PAT or
+# cross-workflow event is needed — releases created with the default
+# GITHUB_TOKEN do not trigger other workflows).
+# Use this workflow (workflow_dispatch with a tag) to re-publish a
+# release that was created outside release.yml, e.g. by hand in the
+# GitHub UI. It waits until the platform archives are attached to the
+# release, downloads them FROM the GitHub Release, stages them, and
+# publishes to GitHub Packages as `@<owner>/gpk-tui`.
+# Prerelease tags (containing `-`) are skipped.
 
 on:
-  release:
-    types: [published]
   workflow_dispatch:
     inputs:
       tag:

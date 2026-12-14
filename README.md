@@ -74,22 +74,19 @@ cargo +stable-x86_64-pc-windows-gnu run -- .
   (x64/x86/ARM64/ARM), Android (arm64/arm/x64/x86), and iOS (arm64 device +
   simulators, as `libgpk_tui.a` static libraries — a standalone iOS terminal
   binary cannot exist, and current Rust/Xcode dropped 32-bit iOS targets).
-  Publishing (or manually creating) the GitHub Release automatically
-  triggers `.github/workflows/publish-github-package.yml`
-  (`release: published`): it waits for the 13 desktop/Android archives to
-  be attached to the release, downloads them from the release itself,
-  stages them into the package (`bin/gpk-tui.js` launcher), syncs
+  After the build matrix, the `publish-github-package` job in the same
+  workflow downloads the desktop/Android archives from the GitHub
+  Release, stages them into the package (`bin/gpk-tui.js` launcher), syncs
   `package.json` to the tag version, and publishes the tarball to GitHub
   Packages as `@<owner>/gpk-tui` on `npm.pkg.github.com` (via
-  `GITHUB_TOKEN` with `packages: write`). Those are the only two release
-  destinations — the GitHub Release (tab "Releases") and GitHub Packages;
-  there is intentionally no npmjs.com publishing. For
-  semantic-release-created releases to trigger it, set
-  `RELEASE_GITHUB_TOKEN` (PAT with Contents read/write); releases made
-  with the default `GITHUB_TOKEN` do not start other workflows (GitHub
-  limitation), in which case run `publish-github-package.yml` manually
-  with a tag input. Prerelease tags are skipped.
-  `GPK_TUI_NO_UPDATE_CHECK=1` disables the in-app update check.
+  `GITHUB_TOKEN` with `packages: write`) — no PAT or cross-workflow
+  trigger is involved. Those are the only two release destinations — the
+  GitHub Release (tab "Releases") and GitHub Packages; there is
+  intentionally no npmjs.com publishing.
+  `.github/workflows/publish-github-package.yml` remains as a manual
+  re-publish path (`workflow_dispatch` with a tag) for releases created
+  outside this workflow. `GPK_TUI_NO_UPDATE_CHECK=1` disables the in-app
+  update check.
 - The manual-shell E2E test is Windows-only (it drives a real PowerShell);
   the AI-fix E2E verifies clipboard contents on Windows and exercises the
   flow itself everywhere else.

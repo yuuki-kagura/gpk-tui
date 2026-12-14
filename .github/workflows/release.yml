@@ -7,22 +7,15 @@ name: Release
 # the binary/staticlib assets (`gpk-tui-<tag>-<platform>[.exe]`) to that
 # release.
 #
-# Publishing the GitHub Release is what triggers GitHub Packages: the
-# `release: published` event starts
-# `.github/workflows/publish-github-package.yml`, which waits for these
-# assets, downloads them from the release, and publishes the package
-# tarball (`bin/gpk-tui.js` launcher; no npmjs.com anywhere) to GitHub
-# Packages as `@<owner>/gpk-tui` on npm.pkg.github.com (GITHUB_TOKEN
-# with `packages: write`).
-#
-# For a semantic-release-created release to trigger that workflow, the
-# release must be created with a PAT, not the default GITHUB_TOKEN
-# (GitHub does not start other workflows for GITHUB_TOKEN events). Set
-# the `RELEASE_GITHUB_TOKEN` secret (fine-grained PAT with Contents
-# read/write, or classic PAT with `repo`); without it the workflow falls
-# back to GITHUB_TOKEN and `.github/workflows/publish-github-package.yml`
-# must be run manually. Releases published by hand in the GitHub UI
-# always trigger it.
+# After the build matrix, the `publish-github-package` job below (same
+# workflow run, so no cross-workflow trigger or PAT is needed) downloads
+# the archives from the GitHub Release, stages them, and publishes the
+# package tarball (`bin/gpk-tui.js` launcher; no npmjs.com anywhere) to
+# GitHub Packages as `@<owner>/gpk-tui` on npm.pkg.github.com
+# (GITHUB_TOKEN with `packages: write`).
+# `.github/workflows/publish-github-package.yml` remains as a manual
+# re-publish path (workflow_dispatch with a tag) for releases created
+# outside this workflow.
 #
 # Notes on coverage: Windows/macOS/Linux x86_64+x86+ARM64 (+ARM Linux),
 # Android arm64/arm/x86_64/x86 binaries (Termux/`adb shell`), and iOS
@@ -210,6 +203,14 @@ jobs:
           UPPER="$(echo "${{ matrix.target }}" | tr 'a-z-' 'A-Z_')"
           echo "CARGO_TARGET_${UPPER}_LINKER=$LINKER" >> "$GITHUB_ENV"
           echo "CC_${{ matrix.target }}=$LINKER" >> "$GITHUB_ENV"
+          echo "CXX_${{ matrix.target }}=${CLANG}++" >> "$GITHUB_ENV"
+          # cc-rs (aws-lc-sys) looks for <triple>-ar etc. on PATH; symlink
+          # the NDK llvm tools under the triple-prefixed names.
+          mkdir -p "$RUNNER_TEMP/android-bin"
+          for tool in ar ranlib strip nm objcopy; do
+            ln -sf "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-$tool" "$RUNNER_TEMP/android-bin/${{ matrix.target }}-$tool"
+          done
+          echo "$RUNNER_TEMP/android-bin" >> "$GITHUB_PATH"
 
       - name: Configure Linux cross linker
         if: >-
@@ -276,10 +277,10 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: |
           New-Item -ItemType Directory -Force dist, pkg | Out-Null
-          $src = "target/$TARGET/release/gpk-tui.exe"
-          Copy-Item $src "dist/gpk-tui-$TAG-$PLATFORM.exe"
+          $src = "target/$env:TARGET/release/gpk-tui.exe"
+          Copy-Item $src "dist/gpk-tui-$env:TAG-$env:PLATFORM.exe"
           Copy-Item $src "pkg/gpk-tui.exe"
-          Compress-Archive -Path "pkg/gpk-tui.exe" -DestinationPath "dist/gpk-tui-$TAG-$PLATFORM.zip"
+          Compress-Archive -Path "pkg/gpk-tui.exe" -DestinationPath "dist/gpk-tui-$env:TAG-$env:PLATFORM.zip"
           Get-ChildItem dist
 
       - name: Upload to GitHub Release
@@ -288,4 +289,62 @@ jobs:
           tag_name: ${{ needs.release.outputs.tag }}
           files: dist/*
           fail_on_unmatched_files: true
+
+  publish-github-package:
+    name: Publish GitHub Packages
+    needs: [release, build]
+    if: needs.release.outputs.released == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release.outputs.tag }}
+          fetch-depth: 1
+
+      - name: Install Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          # No `cache: npm`: this repo uses bun.lock, not package-lock.json.
+
+      - name: Sync package version with the release tag
+        env:
+          TAG_NAME: ${{ needs.release.outputs.tag }}
+        run: |
+          VERSION="${TAG_NAME#v}"
+          node scripts/release-version.mjs "$VERSION"
+
+      - name: Download archives from the GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ needs.release.outputs.tag }}
+        run: |
+          gh release download "$TAG_NAME" \
+            --pattern 'gpk-tui-*.zip' \
+            --pattern 'gpk-tui-*.tar.gz' \
+            --dir artifacts
+          ls -l artifacts
+
+      - name: Stage binaries into bin/platforms
+        run: node scripts/stage-npm-binaries.mjs artifacts
+
+      - name: Publish to GitHub Packages (@owner/gpk-tui)
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          # GitHub Packages requires an owner-scoped name. Rename locally
+          # (runner only, nothing is committed back). `repository` in
+          # package.json links the package to this repo on GitHub Packages.
+          npm pkg set "name=@${OWNER}/gpk-tui"
+          {
+            echo "@${OWNER}:registry=https://npm.pkg.github.com/"
+            echo "//npm.pkg.github.com/:_authToken=\${NODE_AUTH_TOKEN}"
+          } > .npmrc
+          npm publish --registry https://npm.pkg.github.com --access public --ignore-scripts
 
