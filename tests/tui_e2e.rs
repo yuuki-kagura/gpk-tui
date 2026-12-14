@@ -183,19 +183,23 @@ fn tui_e2e_settings_language_change_persists() {
 }
 
 fn git(dir: &std::path::Path, args: &[&str]) -> String {
-    let output = std::process::Command::new("git")
-        .args([
-            "-c",
-            "user.name=GPK Test",
-            "-c",
-            "user.email=test@example.com",
-            "-c",
-            "commit.gpgsign=false",
-        ])
-        .args(args)
-        .current_dir(dir)
-        .output()
-        .expect("run git");
+    let mut command = std::process::Command::new("git");
+    command.args([
+        "-c",
+        "user.name=GPK Test",
+        "-c",
+        "user.email=test@example.com",
+        "-c",
+        "commit.gpgsign=false",
+    ]);
+    // Skip template copying on init: macOS runners intermittently fail
+    // copying homebrew git templates ("File exists").
+    if args.first() == Some(&"init") {
+        command.arg("init").arg("--template=").args(&args[1..]);
+    } else {
+        command.args(args);
+    }
+    let output = command.current_dir(dir).output().expect("run git");
     assert!(
         output.status.success(),
         "git {args:?} failed: {}",
