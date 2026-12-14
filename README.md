@@ -25,14 +25,44 @@ history onto a fresh branch cut from the latest integration branch.
 
 ## Install
 
-- GitHub Packages (once a release is published):
-```bash
-bun add -g @yuuki-kagura/gpk-tui
-```
-- Cargo
-```bash
-cargo install --git https://github.com/yuuki-kagura/gpk-tui
-```
+Direct binary install from GitHub Releases (no npm, Node.js or Rust needed):
+
+- Linux / macOS / Android (Termux or `adb shell`) / Windows Git Bash:
+
+  ```sh
+  curl -fsSL https://raw.githubusercontent.com/yuuki-kagura/gpk-tui/main/install.sh | bash
+  ```
+
+- Windows (PowerShell):
+
+  ```powershell
+  irm https://raw.githubusercontent.com/yuuki-kagura/gpk-tui/main/install.ps1 | iex
+  ```
+
+Both scripts detect the platform/architecture, download the matching raw
+binary of the latest release and put it on your PATH (`~/.local/bin` or
+`$PREFIX/bin` on Termux for `install.sh`, `%LOCALAPPDATA%\gpk-tui\bin` for
+`install.ps1`). Pass a version or directory to pin them, e.g.
+`| bash -s -- --version v0.1.21 --dir ~/bin` or
+`.\install.ps1 -Version v0.1.21 -InstallDir C:\tools\gpk-tui`; the same values
+can be set with `GPK_TUI_VERSION` / `GPK_TUI_INSTALL_DIR` / `GPK_TUI_REPO`.
+
+Other options:
+
+- GitHub Packages (once a release is published; needs bun or npm + Node.js):
+
+  ```bash
+  bun add -g @yuuki-kagura/gpk-tui
+  ```
+
+  The package bundles the prebuilt binary for your platform. (No
+  npmjs.com release exists; the only package registry used is GitHub
+  Packages.)
+- Cargo:
+
+  ```bash
+  cargo install --git https://github.com/yuuki-kagura/gpk-tui
+  ```
 - GitHub Releases: download `gpk-tui-<tag>-<platform>` (raw binary) or the
   matching `.zip`/`.tar.gz` archive for Windows/macOS/Linux (x86_64, x86,
   ARM64/ARM), Android (Termux/`adb shell`), and iOS static libraries.
