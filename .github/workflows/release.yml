@@ -1,18 +1,21 @@
 name: Release
 
-# GitHub Release ONLY — there is intentionally no npm publishing in this
-# workflow. semantic-release (Conventional Commits on `main`) decides the
-# version, writes CHANGELOG.md, bumps package.json/Cargo.toml version,
-# creates the GitHub release and tag. The build matrix below then uploads
-# the binary/staticlib assets (`gpk-tui-<tag>-<platform>[.exe]`) to that
-# release.
+# Ordering is deliberately fail-safe:
+#   1. `tests` calls the reusable test suite (fmt, clippy, full tests on
+#      Ubuntu/Windows/macOS, bounded fuzzing) and must pass first.
+#   2. `release` runs semantic-release: version, CHANGELOG, version bump
+#      commit, tag, and a DRAFT GitHub release (`draftRelease: true`).
+#      A draft is invisible to the public, so an incomplete release is
+#      never shown in the Releases tab.
+#   3. `build` compiles every platform and uploads the assets to the
+#      draft release.
+#   4. `publish-github-package` stages the archives and publishes the
+#      package tarball to GitHub Packages (`@<owner>/gpk-tui`).
+#   5. `publish-release` finally un-drafts the release, so it only
+#      appears once all builds and the package succeeded publicly.
+#      Re-running failed jobs of this workflow resumes from the draft.
 #
-# After the build matrix, the `publish-github-package` job below (same
-# workflow run, so no cross-workflow trigger or PAT is needed) downloads
-# the archives from the GitHub Release, stages them, and publishes the
-# package tarball (`bin/gpk-tui.js` launcher; no npmjs.com anywhere) to
-# GitHub Packages as `@<owner>/gpk-tui` on npm.pkg.github.com
-# (GITHUB_TOKEN with `packages: write`).
+# There is intentionally no npmjs.com publishing anywhere.
 # `.github/workflows/publish-github-package.yml` remains as a manual
 # re-publish path (workflow_dispatch with a tag) for releases created
 # outside this workflow.
@@ -36,8 +39,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  tests:
+    name: Tests before release
+    uses: ./.github/workflows/test-suite.yml
+
   release:
     name: Semantic release
+    needs: tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -47,9 +55,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # PAT (when configured) so the created GitHub Release triggers
-          # the downstream GitHub Packages workflow; see header comment.
-          token: ${{ secrets.RELEASE_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
           fetch-depth: 0
 
       - name: Install Node
@@ -61,10 +66,10 @@ jobs:
       - name: Install dependencies
         run: npm install --ignore-scripts --no-audit --no-fund
 
-      - name: Run semantic-release
+      - name: Run semantic-release (creates a draft release)
         id: release
         env:
-          GITHUB_TOKEN: ${{ secrets.RELEASE_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npx semantic-release
 
   build:
@@ -289,12 +294,16 @@ jobs:
           Compress-Archive -Path "pkg/gpk-tui.exe" -DestinationPath "dist/gpk-tui-$env:TAG-$env:PLATFORM.zip"
           Get-ChildItem dist
 
-      - name: Upload to GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ needs.release.outputs.tag }}
-          files: dist/*
-          fail_on_unmatched_files: true
+      - name: Upload to the draft GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          for f in dist/*; do
+            gh release upload "$TAG" "$f" --clobber
+          done
 
   publish-github-package:
     name: Publish GitHub Packages
@@ -342,15 +351,35 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           OWNER: ${{ github.repository_owner }}
+          HUSKY: "0"
         run: |
           set -euo pipefail
           # GitHub Packages requires an owner-scoped name. Rename locally
           # (runner only, nothing is committed back). `repository` in
           # package.json links the package to this repo on GitHub Packages.
           npm pkg set "name=@${OWNER}/gpk-tui"
+          # husky is a devDependency and is not installed in this job; drop
+          # the prepare hook so packaging cannot fail on it.
+          npm pkg delete scripts.prepare
           {
             echo "@${OWNER}:registry=https://npm.pkg.github.com/"
             echo "//npm.pkg.github.com/:_authToken=\${NODE_AUTH_TOKEN}"
           } > .npmrc
           npm publish --registry https://npm.pkg.github.com --access public --ignore-scripts
+
+  publish-release:
+    name: Publish the GitHub Release
+    # Runs last: the release only becomes public once every platform build
+    # and the GitHub Packages publish succeeded. Until then it stays a
+    # draft, so the Releases tab never shows an empty release.
+    needs: [release, build, publish-github-package]
+    if: needs.release.outputs.released == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Un-draft the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: gh release edit "$TAG" --draft=false
 

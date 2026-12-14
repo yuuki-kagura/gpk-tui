@@ -1,7 +1,9 @@
 name: CI
 
+# Pull-request checks. Pushes to main are covered by the same reusable
+# test suite inside release.yml, which gates the release on it.
+
 on:
-  push:
   pull_request:
   workflow_dispatch:
 
@@ -9,69 +11,5 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    name: fmt/clippy/test (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install Rust (stable, rustfmt + clippy)
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
-
-      - name: Cache Rust build
-        uses: Swatinem/rust-cache@v2
-
-      - name: Format check
-        run: cargo fmt --all --check
-
-      - name: Clippy
-        run: cargo clippy --all-targets -- -D warnings
-
-      - name: Test (unit + integration + PTY E2E)
-        run: cargo test
-
-  fuzz:
-    name: Fuzz (bounded, nightly)
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-
-      # Pinned nightly: current nightly's sancov pass breaks cargo-fuzz's
-      # __sancov_gen_* symbols at link time (undefined symbol with lld),
-      # while dependencies need rustc >= 1.88.
-      - name: Install Rust (nightly-2026-03-01)
-        uses: dtolnay/rust-toolchain@nightly
-        with:
-          toolchain: nightly-2026-03-01
-
-      - name: Install cargo-fuzz
-        uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-fuzz
-
-      # Fuzz against the gnu target with the host gcc/g++: ASan cannot
-      # link against musl's static libc (cargo-fuzz's default target).
-      - name: Fuzz branch_name (60s)
-        run: cargo fuzz run branch_name --target x86_64-unknown-linux-gnu -- -max_total_time=60 -rss_limit_mb=2048
-
-      - name: Fuzz graph_rows (60s)
-        run: cargo fuzz run graph_rows --target x86_64-unknown-linux-gnu -- -max_total_time=60 -rss_limit_mb=2048
-
-      - name: Fuzz text_style (60s)
-        run: cargo fuzz run text_style --target x86_64-unknown-linux-gnu -- -max_total_time=60 -rss_limit_mb=2048
-
-      - name: Upload fuzz artifacts
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: fuzz-artifacts
-          path: fuzz/artifacts/
-          if-no-files-found: ignore
+  tests:
+    uses: ./.github/workflows/test-suite.yml

@@ -61,28 +61,31 @@ cargo +stable-x86_64-pc-windows-gnu run -- .
   `prepare` script activates hooks from `.husky/`, and committing then runs
   `cargo fmt --check` plus `cargo clippy --all-targets -- -D warnings`
   (skipped with a warning if clippy is unavailable locally).
-- CI (`.github/workflows/ci.yml`) runs format check, clippy with `-D warnings`,
-  and the full test suite — unit/integration tests plus PTY end-to-end tests —
-  on Ubuntu, Windows, and macOS for every push and pull request, plus bounded
-  cargo-fuzz runs (nightly, Ubuntu) for the branch-name validator, graph
-  lanes, and text styling helpers.
-- Releases (`.github/workflows/release.yml`, semantic-release): pushing
-  Conventional Commits (`feat:`, `fix:`, `feat!:`) to `main` decides the next
-  version, regenerates `CHANGELOG.md`, bumps `package.json`/`Cargo.toml`,
-  and creates the GitHub release + tag. The build matrix then compiles and
-  uploads assets for Windows (x64/x86/ARM64), macOS (x64/ARM64), Linux
-  (x64/x86/ARM64/ARM), Android (arm64/arm/x64/x86), and iOS (arm64 device +
-  simulators, as `libgpk_tui.a` static libraries — a standalone iOS terminal
-  binary cannot exist, and current Rust/Xcode dropped 32-bit iOS targets).
-  After the build matrix, the `publish-github-package` job in the same
-  workflow downloads the desktop/Android archives from the GitHub
-  Release, stages them into the package (`bin/gpk-tui.js` launcher), syncs
-  `package.json` to the tag version, and publishes the tarball to GitHub
-  Packages as `@<owner>/gpk-tui` on `npm.pkg.github.com` (via
-  `GITHUB_TOKEN` with `packages: write`) — no PAT or cross-workflow
-  trigger is involved. Those are the only two release destinations — the
-  GitHub Release (tab "Releases") and GitHub Packages; there is
-  intentionally no npmjs.com publishing.
+- CI (`.github/workflows/ci.yml`) calls the reusable test suite
+  (`.github/workflows/test-suite.yml`) for pull requests: format check,
+  clippy with `-D warnings`, and the full test suite — unit/integration
+  tests plus PTY end-to-end tests — on Ubuntu, Windows, and macOS, plus
+  bounded cargo-fuzz runs (pinned nightly, Ubuntu) for the branch-name
+  validator, graph lanes, and text styling helpers.
+- Releases (`.github/workflows/release.yml`, semantic-release) run the
+  same test suite FIRST on `main` and only continue when it passes. Then
+  Conventional Commits (`feat:`, `fix:`, `feat!:`) decide the next
+  version, `CHANGELOG.md` is regenerated, `package.json`/`Cargo.toml` are
+  bumped, and a tag plus a **draft** GitHub Release are created. The build
+  matrix compiles and uploads assets for Windows (x64/x86/ARM64), macOS
+  (x64/ARM64), Linux (x64/x86/ARM64/ARM), Android (arm64/arm/x64/x86), and
+  iOS (arm64 device + simulators, as `libgpk_tui.a` static libraries — a
+  standalone iOS terminal binary cannot exist, and current Rust/Xcode
+  dropped 32-bit iOS targets). The `publish-github-package` job then
+  downloads the desktop/Android archives from the release, stages them
+  into the package (`bin/gpk-tui.js` launcher), syncs `package.json` to
+  the tag version, and publishes the tarball to GitHub Packages as
+  `@<owner>/gpk-tui` on `npm.pkg.github.com` (via `GITHUB_TOKEN` with
+  `packages: write`). Only at the very end is the draft release published,
+  so the Releases tab never shows an empty/incomplete release; re-running
+  failed jobs resumes from the draft. Those are the only two release
+  destinations — the GitHub Release (tab "Releases") and GitHub Packages;
+  there is intentionally no npmjs.com publishing.
   `.github/workflows/publish-github-package.yml` remains as a manual
   re-publish path (`workflow_dispatch` with a tag) for releases created
   outside this workflow. `GPK_TUI_NO_UPDATE_CHECK=1` disables the in-app
